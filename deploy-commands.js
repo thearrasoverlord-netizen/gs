@@ -1,7 +1,6 @@
 require('dotenv').config();
 const { REST, Routes, SlashCommandBuilder } = require('discord.js');
 
-// ===== Commands =====
 const commands = [
 
   new SlashCommandBuilder()
@@ -11,6 +10,10 @@ const commands = [
   new SlashCommandBuilder()
     .setName('dm')
     .setDescription('Sends you the Game Sphere welcome message'),
+
+  new SlashCommandBuilder()
+    .setName('b')
+    .setDescription('Shows your Orb balance'),
 
   new SlashCommandBuilder()
     .setName('ht')
@@ -31,19 +34,16 @@ const commands = [
 
 ].map(cmd => cmd.toJSON());
 
-// ===== Register =====
 const rest = new REST({ version: '10' }).setToken(process.env.TOKEN);
 
 (async () => {
   try {
     console.log('Registering slash commands...');
-
     await rest.put(
       Routes.applicationCommands(process.env.CLIENT_ID),
       { body: commands }
     );
-
-    console.log('Slash commands registered successfully!');
+    console.log('Slash commands registered!');
   } catch (error) {
     console.error(error);
   }
