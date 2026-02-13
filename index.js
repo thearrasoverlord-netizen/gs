@@ -1,9 +1,17 @@
 require('dotenv').config();
 const express = require('express');
-const { Client, GatewayIntentBits, Events, EmbedBuilder } = require('discord.js');
+const {
+  Client,
+  GatewayIntentBits,
+  Events,
+  EmbedBuilder,
+  REST,
+  Routes,
+  SlashCommandBuilder
+} = require('discord.js');
 
 // =======================
-// EXPRESS (Render keep-alive)
+// EXPRESS (Render keep alive)
 // =======================
 const app = express();
 app.get('/', (req, res) => res.send('Bot running'));
@@ -20,10 +28,6 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.DirectMessages
   ]
-});
-
-client.once(Events.ClientReady, () => {
-  console.log(`Logged in as ${client.user.tag}`);
 });
 
 // =======================
@@ -77,8 +81,63 @@ Invite your friends 👉 https://discord.gg/c7C5D7cYbU`
 }
 
 // =======================
-// MEMBER JOIN → DM
+// REGISTER SLASH COMMANDS (auto)
 // =======================
+const commands = [
+  new SlashCommandBuilder()
+    .setName('ping')
+    .setDescription('Shows the bot latency'),
+
+  new SlashCommandBuilder()
+    .setName('dm')
+    .setDescription('Sends you the Game Sphere welcome message'),
+
+  new SlashCommandBuilder()
+    .setName('b')
+    .setDescription('Shows your Orb balance'),
+
+  new SlashCommandBuilder()
+    .setName('ht')
+    .setDescription('Play Heads or Tails and bet Orbs')
+    .addStringOption(option =>
+      option.setName('choice')
+        .setDescription('Choose heads or tails')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Heads', value: 'heads' },
+          { name: 'Tails', value: 'tails' }
+        ))
+    .addIntegerOption(option =>
+      option.setName('bet')
+        .setDescription('Amount of Orbs to bet')
+        .setRequired(true)
+    )
+].map(cmd => cmd.toJSON());
+
+const rest = new REST({ version: '10' }).setToken(process.env.TOKEN);
+
+async function registerCommands() {
+  try {
+    console.log("Registering slash commands...");
+    await rest.put(
+      Routes.applicationCommands(process.env.CLIENT_ID),
+      { body: commands }
+    );
+    console.log("Slash commands registered!");
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// =======================
+// EVENTS
+// =======================
+client.once(Events.ClientReady, async () => {
+  console.log(`Logged in as ${client.user.tag}`);
+  await registerCommands();
+});
+
+// Welcome DM when user joins
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
     await member.send({ embeds: [getWelcomeEmbed()] });
@@ -87,22 +146,16 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
 });
 
-// =======================
-// INTERACTIONS
-// =======================
+// Slash command handling
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
-  // =======================
   // /ping
-  // =======================
   if (interaction.commandName === "ping") {
     return interaction.reply(`🏓 Pong! ${client.ws.ping}ms`);
   }
 
-  // =======================
   // /dm
-  // =======================
   if (interaction.commandName === "dm") {
     try {
       await interaction.user.send({ embeds: [getWelcomeEmbed()] });
@@ -112,17 +165,13 @@ client.on(Events.InteractionCreate, async interaction => {
     }
   }
 
-  // =======================
-  // /b - Balance
-  // =======================
+  // /b
   if (interaction.commandName === "b") {
     const balance = getBalance(interaction.user.id);
     return interaction.reply(`💰 Your balance: **${balance} Orbs**`);
   }
 
-  // =======================
-  // /ht - Heads or Tails
-  // =======================
+  // /ht
   if (interaction.commandName === "ht") {
     const choice = interaction.options.getString("choice");
     const bet = interaction.options.getInteger("bet");
@@ -130,7 +179,6 @@ client.on(Events.InteractionCreate, async interaction => {
     const userId = interaction.user.id;
     let balance = getBalance(userId);
 
-    // Validation
     if (bet <= 0) {
       return interaction.reply({ content: "Bet must be greater than 0.", ephemeral: true });
     }
@@ -142,7 +190,6 @@ client.on(Events.InteractionCreate, async interaction => {
       });
     }
 
-    // Coin flip
     const result = Math.random() < 0.5 ? "heads" : "tails";
 
     let message = `🪙 Result: **${result.toUpperCase()}**\n`;
