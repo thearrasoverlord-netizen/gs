@@ -3,7 +3,7 @@ const express = require('express');
 const { Client, GatewayIntentBits, Events, EmbedBuilder } = require('discord.js');
 
 // =======================
-// EXPRESS (para Render 24/7)
+// EXPRESS (Render keep-alive)
 // =======================
 const app = express();
 app.get('/', (req, res) => res.send('Bot running'));
@@ -12,7 +12,7 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log("Server started"));
 
 // =======================
-// DISCORD BOT
+// DISCORD CLIENT
 // =======================
 const client = new Client({
   intents: [
@@ -22,18 +22,35 @@ const client = new Client({
   ]
 });
 
-// Cuando el bot está listo
 client.once(Events.ClientReady, () => {
   console.log(`Logged in as ${client.user.tag}`);
 });
 
-// Embed de bienvenida
+// =======================
+// ECONOMY SYSTEM (memory)
+// =======================
+const balances = new Map();
+
+function getBalance(userId) {
+  if (!balances.has(userId)) {
+    balances.set(userId, 1000); // Starting Orbs
+  }
+  return balances.get(userId);
+}
+
+function setBalance(userId, amount) {
+  balances.set(userId, amount);
+}
+
+// =======================
+// WELCOME EMBED
+// =======================
 function getWelcomeEmbed() {
   return new EmbedBuilder()
     .setColor(0x00ffcc)
     .setTitle("🚀🔥 WELCOME TO GAME SPHERE 🔥🚀")
     .setDescription(
-`Think you’ve got what it takes? 👀
+`Think you’ve got what it takes? 👀  
 This isn’t just a server… it’s a battle arena for legends.
 
 🎮 **Game Sphere is where gamers unite to:**
@@ -59,32 +76,94 @@ Invite your friends 👉 https://discord.gg/c7C5D7cYbU`
     .setFooter({ text: "Game Sphere" });
 }
 
-// Enviar DM cuando alguien entra
+// =======================
+// MEMBER JOIN → DM
+// =======================
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
     await member.send({ embeds: [getWelcomeEmbed()] });
-  } catch (err) {
-    console.log("Could not send DM to", member.user.tag);
+  } catch {
+    console.log(`Could not DM ${member.user.tag}`);
   }
 });
 
-// Slash commands
+// =======================
+// INTERACTIONS
+// =======================
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
+  // =======================
+  // /ping
+  // =======================
   if (interaction.commandName === "ping") {
-    await interaction.reply(`🏓 Pong! ${client.ws.ping}ms`);
+    return interaction.reply(`🏓 Pong! ${client.ws.ping}ms`);
   }
 
+  // =======================
+  // /dm
+  // =======================
   if (interaction.commandName === "dm") {
     try {
       await interaction.user.send({ embeds: [getWelcomeEmbed()] });
-      await interaction.reply({ content: "📩 DM sent!", ephemeral: true });
+      return interaction.reply({ content: "📩 Check your DMs!", ephemeral: true });
     } catch {
-      await interaction.reply({ content: "❌ I couldn't DM you.", ephemeral: true });
+      return interaction.reply({ content: "❌ I couldn't DM you.", ephemeral: true });
     }
+  }
+
+  // =======================
+  // /b - Balance
+  // =======================
+  if (interaction.commandName === "b") {
+    const balance = getBalance(interaction.user.id);
+    return interaction.reply(`💰 Your balance: **${balance} Orbs**`);
+  }
+
+  // =======================
+  // /ht - Heads or Tails
+  // =======================
+  if (interaction.commandName === "ht") {
+    const choice = interaction.options.getString("choice");
+    const bet = interaction.options.getInteger("bet");
+
+    const userId = interaction.user.id;
+    let balance = getBalance(userId);
+
+    // Validation
+    if (bet <= 0) {
+      return interaction.reply({ content: "Bet must be greater than 0.", ephemeral: true });
+    }
+
+    if (bet > balance) {
+      return interaction.reply({
+        content: `You only have **${balance} Orbs**.`,
+        ephemeral: true
+      });
+    }
+
+    // Coin flip
+    const result = Math.random() < 0.5 ? "heads" : "tails";
+
+    let message = `🪙 Result: **${result.toUpperCase()}**\n`;
+
+    if (choice === result) {
+      balance += bet;
+      message += `🎉 You won **${bet} Orbs!**`;
+    } else {
+      balance -= bet;
+      message += `😢 You lost **${bet} Orbs.**`;
+    }
+
+    setBalance(userId, balance);
+
+    message += `\n💰 New balance: **${balance} Orbs**`;
+
+    return interaction.reply(message);
   }
 });
 
-// Login
+// =======================
+// LOGIN
+// =======================
 client.login(process.env.TOKEN);
