@@ -150,11 +150,19 @@ client.on(Events.GuildMemberAdd, async (member) => {
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
-  // /ping
-  if (interaction.commandName === "ping") {
-    return interaction.reply(`🏓 Pong! ${client.ws.ping}ms`);
-  }
+// /ping
+if (interaction.commandName === "ping") {
+  const sent = await interaction.reply({
+    content: "🏓 Pong!",
+    fetchReply: true
+  });
 
+  const responseTime = sent.createdTimestamp - interaction.createdTimestamp;
+
+  return interaction.editReply(
+    `🏓 Pong!\n-# Lat: ${client.ws.ping}ms | Response time: ${responseTime}ms`
+  );
+}
   // /dm
   if (interaction.commandName === "dm") {
     try {
