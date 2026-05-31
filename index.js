@@ -34,6 +34,7 @@ const client = new Client({
 // ECONOMY SYSTEM (memory)
 // =======================
 const balances = new Map();
+const dailyCooldowns = new Map();
 
 function getBalance(userId) {
   if (!balances.has(userId)) {
@@ -46,6 +47,17 @@ function setBalance(userId, amount) {
   balances.set(userId, amount);
 }
 
+function getDailyReward() {
+  const roll = Math.random() * 100;
+
+  if (roll < 40) return Math.floor(Math.random() * 41) + 10;      // 10-50 (40%)
+  if (roll < 70) return Math.floor(Math.random() * 50) + 51;      // 51-100 (30%)
+  if (roll < 90) return Math.floor(Math.random() * 100) + 101;    // 101-200 (20%)
+  if (roll < 98) return Math.floor(Math.random() * 300) + 201;    // 201-500 (8%)
+  if (roll < 99.5) return Math.floor(Math.random() * 300) + 501;  // 501-800 (1.5%)
+
+  return Math.floor(Math.random() * 200) + 801; // 801-1000 (0.5%)
+}
 // =======================
 // WELCOME EMBED
 // =======================
@@ -84,6 +96,10 @@ Invite your friends 👉 https://discord.gg/c7C5D7cYbU`
 // REGISTER SLASH COMMANDS (auto)
 // =======================
 const commands = [
+  new SlashCommandBuilder()
+  .setName('daily')
+  .setDescription('Get daily rewards!'),
+  
   new SlashCommandBuilder()
     .setName('ping')
     .setDescription('Shows the bot latency'),
@@ -178,7 +194,39 @@ if (interaction.commandName === "ping") {
     const balance = getBalance(interaction.user.id);
     return interaction.reply(`💰 Your balance: **${balance} Orbs**`);
   }
+  // /daily
+  if (interaction.commandName === "daily") {
+  const userId = interaction.user.id;
 
+  const lastClaim = dailyCooldowns.get(userId);
+  const now = Date.now();
+
+  const cooldown = 24 * 60 * 60 * 1000; // 24 horas
+
+  if (lastClaim && now - lastClaim < cooldown) {
+    const remaining = cooldown - (now - lastClaim);
+
+    const hours = Math.floor(remaining / 3600000);
+    const minutes = Math.floor((remaining % 3600000) / 60000);
+
+    return interaction.reply({
+      content: `⏳ You already claimed your daily reward!\nCome back in **${hours}h ${minutes}m**.`,
+      ephemeral: true
+    });
+  }
+
+  const reward = getDailyReward();
+
+  let balance = getBalance(userId);
+  balance += reward;
+
+  setBalance(userId, balance);
+  dailyCooldowns.set(userId, now);
+
+  return interaction.reply(
+    `🎁 Daily Reward!\nYou received **${reward} Orbs**!\n💰 New balance: **${balance} Orbs**`
+  );
+}
   // /ht
   if (interaction.commandName === "ht") {
     const choice = interaction.options.getString("choice");
